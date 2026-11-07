@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import {router,json,error,db,storage,notifications,secrets,requireAuth} from '../lib/appdeploy/sdk.ts';
 type Post={id?:string;title:string;excerpt:string;body?:string;category:string;author:string;time:string;likes:number;comments:number;views?:number;image?:string;imagePath?:string;featured?:boolean;published?:boolean;status?:string;scheduledAt?:number;createdAt?:number};type Poll={question:string;options:{label:string;votes:number}[];active?:boolean};type Event={title:string;description:string;date:string;time:string;location:string;image?:string};
 const posts:Post[]=[{title:'Welcome to FUNAI SPEAKER TV — your campus voice is here',excerpt:'A fresh digital home for news, gist, events and the everyday stories that matter to students.',body:'FUNAI SPEAKER TV is built to give FUNAI students and the wider community a clean place to follow campus news, share opinions and discover what is happening.',category:'News',author:'FSTV Desk',time:'Just now',likes:24,comments:6,views:120,featured:true,published:true},{title:'What students are talking about around campus today',excerpt:'Catch the latest conversations, announcements and moments making rounds across the FUNAI community.',category:'News',author:'FSTV Campus',time:'2h ago',likes:38,comments:11,views:240,published:true},{title:'Weekend gist: the campus moments you probably missed',excerpt:'From student hangouts to the little moments everybody is discussing, here is the gist.',category:'Gist',author:'FSTV Gist',time:'5h ago',likes:51,comments:14,views:380,published:true},{title:'Student voices: tell us what should change on campus',excerpt:'We are opening the floor. Share your opinion and join the conversation respectfully.',category:'Campus',author:'FSTV Desk',time:'Yesterday',likes:29,comments:9,views:190,published:true}];const polls:Poll[]=[{question:'What should FUNAI SPEAKER TV cover more?',options:[{label:'Campus news',votes:48},{label:'Student gist',votes:27},{label:'Events',votes:15},{label:'Interviews',votes:10}]}];const events:Event[]=[{title:'FUNAI Campus Community Meetup',description:'A starter event ready for the newsroom to replace with a real campus event.',date:'2026-08-29',time:'16:00',location:'FUNAI Campus'}];
@@ -38,10 +39,42 @@ async function isPasswordValid(inputPassword: string): Promise<boolean> {
   return clean === 'Speaker6969';
 }
 
+function getAdminSigningKey(): string {
+  return (
+    process.env.FSTV_ADMIN_PASSWORD ||
+    process.env.ADMIN_PASSWORD ||
+    process.env.SESSION_SECRET ||
+    'Speaker6969-fstv-secret-newsroom-key'
+  ).trim();
+}
+
+function createSignedAdminToken(): string {
+  const issued = Date.now();
+  const expiresAt = issued + 30 * 24 * 60 * 60 * 1000; // 30 days
+  const payload = `fstv-adm.${issued}.${expiresAt}`;
+  const sig = crypto.createHmac('sha256', getAdminSigningKey()).update(payload).digest('hex').slice(0, 32);
+  return `${payload}.${sig}`;
+}
+
+function verifySignedAdminToken(token?: string): boolean {
+  if (!token) return false;
+  const clean = String(token).trim().replace(/^["']|["']$/g, '');
+  if (!clean.startsWith('fstv-adm.')) return false;
+  const parts = clean.split('.');
+  if (parts.length !== 4) return false;
+  const [prefix, issuedStr, expiresStr, sig] = parts;
+  const expiresAt = Number(expiresStr);
+  if (!expiresAt || expiresAt < Date.now()) return false;
+  const payload = `${prefix}.${issuedStr}.${expiresStr}`;
+  const expectedSig = crypto.createHmac('sha256', getAdminSigningKey()).update(payload).digest('hex').slice(0, 32);
+  return sig === expectedSig;
+}
+
 async function validAdmin(token?: string) {
   if (!token) return false;
   const clean = String(token).trim().replace(/^["']|["']$/g, '');
   if (!clean) return false;
+  if (verifySignedAdminToken(clean)) return true;
   if (await isPasswordValid(clean)) return true;
   try {
     const r = await db.list('adminSessions', { limit: 1000 });
@@ -158,11 +191,19 @@ export const handler=router({'GET /api/_healthcheck':[async()=>json({message:'Su
     await audit('Failed admin login', 'Incorrect password attempt');
     return error('Incorrect password. Please verify your admin password.', 401);
   }
-  const token = `fstv-adm-${Date.now()}-${crypto.randomUUID()}`;
-  await db.add('adminSessions', [{ token, createdAt: Date.now(), expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 }]);
+  const token = createSignedAdminToken();
+  try {
+    await db.add('adminSessions', [{ token, createdAt: Date.now(), expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 }]);
+  } catch {}
   await audit('Admin login', 'Successful newsroom unlock');
   return json({ token, authenticated: true });
-}],'GET /api/admin/verify':[async c=>json({isAdmin:await validAdmin(c.query?.token||(c.req?.headers?.['x-admin-token'] as string))})],'POST /api/admin/logout':[async c=>{
+}],'GET /api/admin/verify':[async c=>{
+  const bToken = (c.body as any)?.token;
+  const qToken = c.query?.token;
+  const hToken = (c.req?.headers?.['x-admin-token'] as string) || (c.req?.headers?.['authorization'] ? String(c.req.headers['authorization']).replace(/^Bearer\s+/i,'') : '');
+  const candidate = bToken || qToken || hToken;
+  return json({isAdmin: await validAdmin(candidate)});
+}],'POST /api/admin/logout':[async c=>{
   const b=c.body as any;
   const token = b?.token || c.query?.token;
   if(token){
