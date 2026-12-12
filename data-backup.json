@@ -640,6 +640,7 @@
       "title": "OPERATION FEED"
     }
   ],
+  "comments": [],
   "authors": [
     {
       "id": "auth_001_fstv",
@@ -1372,6 +1373,26 @@
       "detail": "Test Story with Image",
       "time": 1792697982711,
       "id": "id_1792697982711_bpjchvc"
+    },
+    {
+      "action": "Admin login",
+      "detail": "Successful newsroom unlock",
+      "time": 1797082608275,
+      "id": "id_1797082608275_3ga6l9t"
+    },
+    {
+      "action": "Published story",
+      "detail": "Test Verify Postgres Wire",
+      "time": 1797082608442,
+      "id": "id_1797082608442_rehiuv3"
+    }
+  ],
+  "adminSessions": [
+    {
+      "token": "fstv-adm.1797082608274.1799674608274.ceb4b624703f6c9dcf04109005b3ef93",
+      "createdAt": 1797082608275,
+      "expiresAt": 1799674608275,
+      "id": "id_1797082608275_rj6lhcq"
     }
   ],
   "branding": {

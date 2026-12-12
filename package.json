@@ -11,8 +11,10 @@
         "lint": "tsc --noEmit"
     },
     "dependencies": {
+        "@types/pg": "^8.23.1",
         "express": "^4.21.2",
         "lucide-react": "^0.469.0",
+        "pg": "^8.23.1",
         "react": "^19.0.0",
         "react-dom": "^19.0.0"
     },

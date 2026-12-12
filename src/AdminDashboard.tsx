@@ -1,4 +1,4 @@
-import {mergeAndFilterPosts,recordDeletedPost,saveCustomPost} from './postPersistence';
+import {mergeAndFilterPosts} from './postPersistence';
 import initialData from '../data-backup.json';
 import {useEffect,useMemo,useState} from 'react';import {api} from '@appdeploy/client';import PollsAdmin from './PollsAdmin';import {MembersAdmin,EventsAdmin,CategoriesAdmin,ActivityAdmin,BackupAdmin,BrandingAdmin} from './AdminExtensions';import {SiteLogo} from './StandardFeatures';import {BarChart3,Bell,BookOpen,Calendar,Check,ChevronLeft,Clock,Database,Edit3,FileText,FolderCog,ImagePlus,LayoutDashboard,LogOut,Mail,Menu,MessageSquare,MoreHorizontal,PenLine,Plus,RefreshCw,Search,Send,Settings,ShieldCheck,Trash2,TrendingUp,Upload,UserPlus,Users,X,Zap,Vote} from 'lucide-react';
 type Props={back:()=>void;toast:(s:string)=>void;logout:()=>void;token?:string};
@@ -6,7 +6,7 @@ type Story={id:string;title:string;excerpt:string;body?:string;category:string;a
 type Item={id:string;name?:string;email?:string;title?:string;text?:string;bio?:string;anonymous?:boolean;status?:string;time?:string;joinedAt?:number;description?:string;date?:string;location?:string};
 const nav=[['overview','Overview',LayoutDashboard],['stories','Newsroom',BookOpen],['create','Create Story',PenLine],['submissions','Gist Inbox',Send],['comments','Comments',MessageSquare],['polls','Polls & Voting',Vote],['events','Events',Calendar],['authors','Authors',Users],['categories','Categories',FolderCog],['members','Members',Users],['newsletter','Newsletter',Mail],['analytics','Analytics',BarChart3],['activity','Activity Log',Clock],['backup','Backup & Export',Database],['branding','Branding',ImagePlus],['settings','Settings',Settings]] as const;
 export default function AdminDashboard({back,toast,logout,token:initialToken}:Props){const[token,setToken]=useState<string>(()=>initialToken||localStorage.getItem('fstv-admin-token')||'');const[needsLogin,setNeedsLogin]=useState(false);const[tab,setTab]=useState<string>('overview');const[mobile,setMobile]=useState(false);const[d,setD]=useState<any>({});const b=initialData as any;const[posts,setPosts]=useState<Story[]>(()=>mergeAndFilterPosts(b?.posts||[]));const[deleteConfirm,setDeleteConfirm]=useState<Story|null>(null);const[previewStory,setPreviewStory]=useState<Story|null>(null);const[subs,setSubs]=useState<Item[]>(b?.submissions||[]);const[comments,setComments]=useState<Item[]>([]);const[polls,setPolls]=useState<Poll[]>(b?.polls||[]);const[authors,setAuthors]=useState<Item[]>(b?.authors||[]);const[newsletter,setNewsletter]=useState<Item[]>(b?.newsletter||[]);const[members,setMembers]=useState<Item[]>(b?.members||[]);const[events,setEvents]=useState<Item[]>(b?.events||[]);const[categories,setCategories]=useState<Item[]>(b?.categories||[]);const[activities,setActivities]=useState<Item[]>(b?.adminActivity||[]);const[query,setQuery]=useState('');const[form,setForm]=useState<any>({title:'',excerpt:'',body:'',category:'Campus News',author:'FSTV Desk',featured:false,breaking:false,workflow:'published',scheduledAt:'',image:'',imagePath:''});const[author,setAuthor]=useState({name:'',bio:''});const[loading,setLoading]=useState(true);const[openMenu,setOpenMenu]=useState<string|null>(null);const[editingId,setEditingId]=useState<string|null>(null);const[saving,setSaving]=useState(false);const[uploadingImage,setUploadingImage]=useState(false);
- async function load(explicitToken?:string){const activeToken=explicitToken||token||localStorage.getItem('fstv-admin-token')||'';if(!activeToken){setLoading(false);setNeedsLogin(true);return;}setLoading(true);try{const r=await api.get(`/api/admin/dashboard?token=${encodeURIComponent(activeToken)}`);const x=r.data||{};setD(x.stats||{});if(Array.isArray(x.submissions))setSubs(x.submissions);if(Array.isArray(x.comments))setComments(x.comments);if(Array.isArray(x.posts)&&x.posts.length){const sp=mergeAndFilterPosts(x.posts);setPosts(sp);}if(Array.isArray(x.polls)&&x.polls.length)setPolls(x.polls);if(Array.isArray(x.authors)&&x.authors.length)setAuthors(x.authors);if(Array.isArray(x.newsletter))setNewsletter(x.newsletter);if(Array.isArray(x.members)&&x.members.length)setMembers(x.members);if(Array.isArray(x.events)&&x.events.length)setEvents(x.events);if(Array.isArray(x.categories)&&x.categories.length)setCategories(x.categories);if(Array.isArray(x.activities))setActivities(x.activities);setNeedsLogin(false)}catch(err:any){const status=err?.status||err?.response?.status;const msg=String(err?.message||'').toLowerCase();const isAuthError=status===401||status===403||msg.includes('unauthorized')||msg.includes('admin access required');if(isAuthError){try{const v=await api.get(`/api/admin/verify?token=${encodeURIComponent(activeToken)}`);if(v.data?.isAdmin){setNeedsLogin(false);return;}}catch{}toast('Admin session expired or unauthorized. Please re-login.');setNeedsLogin(true);}else{toast('Could not refresh dashboard data. Tap refresh to retry.')}}finally{setLoading(false)}}useEffect(()=>{load()},[initialToken]);useEffect(()=>{if(tab!=='members'||needsLogin)return;const timer=window.setInterval(()=>{load()},10000);return()=>window.clearInterval(timer)},[tab,needsLogin]);
+ async function load(explicitToken?:string){const activeToken=explicitToken||token||localStorage.getItem('fstv-admin-token')||'';if(!activeToken){setLoading(false);setNeedsLogin(true);return;}setLoading(true);try{const r=await api.get(`/api/admin/dashboard?token=${encodeURIComponent(activeToken)}`);const x=r.data||{};setD(x.stats||{});if(Array.isArray(x.submissions))setSubs(x.submissions);if(Array.isArray(x.comments))setComments(x.comments);if(Array.isArray(x.posts)){const sp=mergeAndFilterPosts(x.posts);setPosts(sp);}if(Array.isArray(x.polls))setPolls(x.polls);if(Array.isArray(x.authors))setAuthors(x.authors);if(Array.isArray(x.newsletter))setNewsletter(x.newsletter);if(Array.isArray(x.members))setMembers(x.members);if(Array.isArray(x.events))setEvents(x.events);if(Array.isArray(x.categories))setCategories(x.categories);if(Array.isArray(x.activities))setActivities(x.activities);setNeedsLogin(false)}catch(err:any){const status=err?.status||err?.response?.status;const msg=String(err?.message||'').toLowerCase();const isAuthError=status===401||status===403||msg.includes('unauthorized')||msg.includes('admin access required');if(isAuthError){try{const v=await api.get(`/api/admin/verify?token=${encodeURIComponent(activeToken)}`);if(v.data?.isAdmin){setNeedsLogin(false);return;}}catch{}toast('Admin session expired or unauthorized. Please re-login.');setNeedsLogin(true);}else{toast('Could not refresh dashboard data. Tap refresh to retry.')}}finally{setLoading(false)}}useEffect(()=>{load()},[initialToken]);useEffect(()=>{if(tab!=='members'||needsLogin)return;const timer=window.setInterval(()=>{load()},10000);return()=>window.clearInterval(timer)},[tab,needsLogin]);
  async function handleRelogin(password:string){const p=password.trim();if(!p)return;try{const r=await api.post('/api/admin/login',{password:p});const t=r.data?.token||p;try{localStorage.setItem('fstv-admin-token',t);}catch{}setToken(t);setNeedsLogin(false);toast('Newsroom unlocked');await load(t)}catch(netErr:any){toast(netErr?.response?.data?.message||netErr?.message||'Incorrect admin password')}}
  if(needsLogin)return <AdminLogin close={back} submit={handleRelogin}/>;
  const filtered=useMemo(()=>mergeAndFilterPosts(posts).filter(p=>`${p.title} ${p.excerpt} ${p.category} ${p.author}`.toLowerCase().includes(query.toLowerCase())),[posts,query]);const totalViews=posts.reduce((n,p)=>n+(p.views||0),0);const totalLikes=posts.reduce((n,p)=>n+(p.likes||0),0);const published=posts.filter(p=>(p.status||'published')==='published').length;const drafts=posts.filter(p=>p.status==='draft').length;const reviews=posts.filter(p=>p.status==='review').length;
@@ -24,7 +24,7 @@ export default function AdminDashboard({back,toast,logout,token:initialToken}:Pr
     const excerpt = (form.excerpt || '').trim() || (bodyText ? bodyText.slice(0, 180) + (bodyText.length > 180 ? '...' : '') : title);
     setSaving(true);
     toast(editingId ? 'Updating story...' : 'Publishing story...');
-    let activeToken = token || localStorage.getItem('fstv-admin-token') || '';
+    const activeToken = token || localStorage.getItem('fstv-admin-token') || '';
     const payload = {
       ...form,
       title,
@@ -32,65 +32,27 @@ export default function AdminDashboard({back,toast,logout,token:initialToken}:Pr
       body: bodyText,
       token: activeToken
     };
-    let savedId = editingId || `id_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
-    let savedImage = form.image;
-    let savedImagePath = form.imagePath;
 
     try{
       if(editingId){
-        try{
-          const res = await api.put(`/api/admin/posts/${editingId}`, payload);
-          if(res.data?.image) savedImage = res.data.image;
-          if(res.data?.imagePath) savedImagePath = res.data.imagePath;
-        }catch(netErr){
-          console.warn('Backend update failed, saving locally:', netErr);
-        }
-        toast('Story updated successfully');
+        await api.put(`/api/admin/posts/${editingId}`, payload);
+        toast('Story updated across all devices!');
       }else{
-        try{
-          const res = await api.post('/api/admin/posts', payload);
-          if(res.data?.id) savedId = res.data.id;
-          if(res.data?.image) savedImage = res.data.image;
-          if(res.data?.imagePath) savedImagePath = res.data.imagePath;
-        }catch(netErr){
-          console.warn('Backend create failed, saving locally:', netErr);
-        }
-        toast(form.workflow==='published'?'Story published successfully!':'Story saved successfully');
+        await api.post('/api/admin/posts', payload);
+        toast(form.workflow==='published'?'Story published live for all readers!':'Story saved to database');
       }
 
-      const savedPostRecord = {
-        ...payload,
-        id: savedId,
-        image: savedImage,
-        imagePath: savedImagePath,
-        createdAt: editingId ? (posts.find(p=>p.id===editingId)?.createdAt || Date.now()) : Date.now(),
-        time: 'Just now',
-        published: form.workflow === 'published',
-        status: form.workflow || 'published'
-      };
-      saveCustomPost(savedPostRecord as any);
       setEditingId(null);
       setForm({title:'',excerpt:'',body:'',category:'Campus News',author:'FSTV Desk',featured:false,breaking:false,workflow:'published',scheduledAt:'',image:'',imagePath:''});
-      try{ await load(); }catch{}
+      await load();
       setTab('stories');
     }catch(err:any){
       console.error('saveStory error:', err);
-      // Fallback local save anyway
-      const savedPostRecord = {
-        ...payload,
-        id: savedId,
-        image: savedImage,
-        imagePath: savedImagePath,
-        createdAt: Date.now(),
-        time: 'Just now',
-        published: form.workflow === 'published',
-        status: form.workflow || 'published'
-      };
-      saveCustomPost(savedPostRecord as any);
-      setEditingId(null);
-      setForm({title:'',excerpt:'',body:'',category:'Campus News',author:'FSTV Desk',featured:false,breaking:false,workflow:'published',scheduledAt:'',image:'',imagePath:''});
-      toast('Story saved successfully');
-      setTab('stories');
+      const msg = err?.response?.data?.message || err?.message || 'Could not save story to server database';
+      toast(msg);
+      if (String(msg).toLowerCase().includes('admin') || String(msg).toLowerCase().includes('unauthorized')) {
+        setNeedsLogin(true);
+      }
     }finally{
       setSaving(false);
     }
@@ -101,13 +63,13 @@ export default function AdminDashboard({back,toast,logout,token:initialToken}:Pr
     setTab('create');
   }
   async function confirmDelete(story:Story){
-    const id = story.id; recordDeletedPost(id);
-    setPosts(prev => prev.filter(p => p.id !== id));
+    const id = story.id;
     setDeleteConfirm(null);
     setOpenMenu(null);
     try{
-      let activeToken = token || localStorage.getItem('fstv-admin-token') || '';
+      const activeToken = token || localStorage.getItem('fstv-admin-token') || '';
       await api.delete(`/api/admin/posts/${id}?token=${encodeURIComponent(activeToken)}`);
+      setPosts(prev => prev.filter(p => p.id !== id));
       toast('Story deleted');
       await load();
     }catch(err:any){

@@ -47,6 +47,30 @@
       "destination": "/api"
     },
     {
+      "source": "/uploads/(.*)",
+      "destination": "/api?__path=uploads/$1"
+    },
+    {
+      "source": "/api/uploads/(.*)",
+      "destination": "/api?__path=uploads/$1"
+    },
+    {
+      "source": "/branding/(fstv-logo-.*)",
+      "destination": "/api?__path=branding/$1"
+    },
+    {
+      "source": "/uploads/(.*)",
+      "destination": "/api?__path=uploads/$1"
+    },
+    {
+      "source": "/api/uploads/(.*)",
+      "destination": "/api?__path=uploads/$1"
+    },
+    {
+      "source": "/branding/(fstv-logo-.*)",
+      "destination": "/api?__path=branding/$1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api?__path=$1"
     },

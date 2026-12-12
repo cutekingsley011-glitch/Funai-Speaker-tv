@@ -47,25 +47,23 @@ export function createExpressApp() {
     next();
   });
 
-  // Dedicated story image serving endpoint (handles direct disk files, Cloud Storage URLs, Base64 images, and local files)
+  // Dedicated story image serving endpoint (handles Postgres fstv_media, direct disk files, Base64 images, and URLs)
   app.get(['/story-image/:id', '/api/story-image/:id'], async (req, res) => {
     try {
       const id = req.params.id;
       let post: any = null;
-      if (embeddedBackup && Array.isArray((embeddedBackup as any).posts)) {
-        post = (embeddedBackup as any).posts.find((p: any) => String(p.id) === String(id));
-      }
-      if (!post) {
-        try {
-          const resDb = await db.get('posts', [id]);
-          if (resDb && resDb[0]) post = resDb[0];
-        } catch {}
-      }
+      try {
+        const resDb = await db.get('posts', [id]);
+        if (resDb && resDb[0]) post = resDb[0];
+      } catch {}
       if (!post) {
         try {
           const listDb = await db.list('posts', { limit: 200 });
-          post = listDb.items?.find((p: any) => p.id === id);
+          post = listDb.items?.find((p: any) => String(p.id) === String(id));
         } catch {}
+      }
+      if (!post && embeddedBackup && Array.isArray((embeddedBackup as any).posts)) {
+        post = (embeddedBackup as any).posts.find((p: any) => String(p.id) === String(id));
       }
       if (!post) {
         const candidatePaths = [
@@ -99,18 +97,20 @@ export function createExpressApp() {
       ].filter(Boolean);
 
       for (const fn of candidateFileNames) {
-        const testPaths = [
-          path.resolve(process.cwd(), 'dist', fn),
-          path.resolve(process.cwd(), 'public', fn),
-          path.resolve(__dirname, '../../dist', fn),
-          path.resolve(__dirname, '../../public', fn),
-          path.resolve(__dirname, '../dist', fn),
-          path.resolve(__dirname, '../public', fn),
-          `/var/task/dist/${fn}`,
-          `/var/task/public/${fn}`
+        const safeFn = fn.replace(/^(\.\.[/\\])+/, '');
+        const baseDirs = [
+          path.resolve(process.cwd(), 'dist'),
+          path.resolve(process.cwd(), 'public'),
+          path.resolve(__dirname, '../../dist'),
+          path.resolve(__dirname, '../../public'),
+          path.resolve(__dirname, '../dist'),
+          path.resolve(__dirname, '../public'),
+          '/var/task/dist',
+          '/var/task/public'
         ];
-        for (const tp of testPaths) {
-          if (fs.existsSync(tp)) {
+        for (const baseDir of baseDirs) {
+          const tp = path.resolve(baseDir, safeFn);
+          if (tp.startsWith(baseDir + path.sep) && fs.existsSync(tp)) {
             const mime = tp.endsWith('.png') ? 'image/png' : tp.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
             res.setHeader('Content-Type', mime);
             res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
@@ -119,7 +119,27 @@ export function createExpressApp() {
         }
       }
 
-      // 2. Base64 encoded image
+      // 2. Persistent Postgres / in-memory media storage
+      const mediaKeys = [
+        post.imagePath ? String(post.imagePath).replace(/^\/+/, '') : '',
+        post.image && !String(post.image).startsWith('data:') && !String(post.image).startsWith('http')
+          ? String(post.image).replace(/^\/+/, '')
+          : ''
+      ].filter(Boolean);
+
+      for (const mk of mediaKeys) {
+        try {
+          const media = await storage.read(mk);
+          if (media?.content) {
+            const buf = Buffer.from(media.content, 'base64');
+            res.setHeader('Content-Type', media.contentType || 'image/jpeg');
+            res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+            return res.send(buf);
+          }
+        } catch {}
+      }
+
+      // 3. Base64 encoded image
       if (post.image && post.image.startsWith('data:image/')) {
         const comma = post.image.indexOf(',');
         const meta = post.image.slice(0, comma);
@@ -130,7 +150,7 @@ export function createExpressApp() {
         return res.send(buf);
       }
 
-      // 3. Cloud storage signed / public URL
+      // 4. Cloud storage signed / public URL
       if (post.imagePath) {
         try {
           const [u] = await storage.url([post.imagePath]);
@@ -138,7 +158,7 @@ export function createExpressApp() {
         } catch {}
       }
 
-      // 4. Remote HTTP URL
+      // 5. Remote HTTP URL
       if (post.image && post.image.startsWith('http')) {
         return res.redirect(302, post.image);
       }
@@ -206,22 +226,20 @@ export function createExpressApp() {
       try {
         storyId = decodeURIComponent(storyId).split('#')[0].split('?')[0].trim();
         let post: any = null;
-        if (embeddedBackup && Array.isArray((embeddedBackup as any).posts)) {
-          post = (embeddedBackup as any).posts.find((p: any) => String(p.id) === String(storyId));
-        }
-
-        if (!post) {
-          try {
-            const resDb = await db.get('posts', [storyId]);
-            if (resDb && resDb[0]) post = resDb[0];
-          } catch {}
-        }
+        try {
+          const resDb = await db.get('posts', [storyId]);
+          if (resDb && resDb[0]) post = resDb[0];
+        } catch {}
 
         if (!post) {
           try {
             const listDb = await db.list('posts', { limit: 200 });
             post = listDb.items?.find((p: any) => String(p.id) === String(storyId));
           } catch {}
+        }
+
+        if (!post && embeddedBackup && Array.isArray((embeddedBackup as any).posts)) {
+          post = (embeddedBackup as any).posts.find((p: any) => String(p.id) === String(storyId));
         }
 
         if (!post) {
@@ -350,9 +368,41 @@ export function createExpressApp() {
 
 
 
-  // Direct static serving of uploads
-  app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads')));
-  app.use('/api/uploads', express.static(path.resolve(process.cwd(), 'public/uploads')));
+  // Direct static serving of uploads, plus PostgreSQL fstv_media fallback for serverless deployments
+  const publicUploadsDir = path.resolve(process.cwd(), 'public/uploads');
+  const distUploadsDir = path.resolve(process.cwd(), 'dist/uploads');
+  app.use('/uploads', express.static(publicUploadsDir));
+  app.use('/api/uploads', express.static(publicUploadsDir));
+
+  app.get(['/uploads/*', '/api/uploads/*', '/branding/fstv-logo-*', '/api/branding/fstv-logo-*'], async (req, res, next) => {
+    try {
+      const cleanReqPath = req.path.replace(/^\/api/, '').replace(/^\/+/, '');
+      if (!cleanReqPath || cleanReqPath.includes('..')) return next();
+
+      // Check local static directories safely first
+      for (const dir of [publicUploadsDir, distUploadsDir]) {
+        if (cleanReqPath.startsWith('uploads/')) {
+          const fileName = cleanReqPath.slice('uploads/'.length);
+          const resolved = path.resolve(dir, fileName);
+          if (resolved.startsWith(dir + path.sep) && fs.existsSync(resolved)) {
+            return res.sendFile(resolved);
+          }
+        }
+      }
+
+      // Fallback to PostgreSQL / in-memory storage
+      const media = await storage.read(cleanReqPath);
+      if (media?.content) {
+        const buf = Buffer.from(media.content, 'base64');
+        res.setHeader('Content-Type', media.contentType || 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        return res.send(buf);
+      }
+      return next();
+    } catch {
+      return next();
+    }
+  });
 
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true, limit: '25mb' }));

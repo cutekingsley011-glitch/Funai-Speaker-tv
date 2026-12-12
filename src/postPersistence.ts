@@ -23,77 +23,34 @@ export type Post = {
 const DELETED_POSTS_KEY = 'fstv-deleted-post-ids';
 const CUSTOM_POSTS_KEY = 'fstv-custom-posts';
 
-export function getDeletedPostIds(): Set<string> {
-  if (typeof window === 'undefined') return new Set();
-  try {
-    const raw = localStorage.getItem(DELETED_POSTS_KEY);
-    return raw ? new Set(JSON.parse(raw)) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-export function recordDeletedPost(id: string) {
+export function clearLocalPostCache() {
   if (typeof window === 'undefined') return;
   try {
-    const ids = getDeletedPostIds();
-    ids.add(id);
-    localStorage.setItem(DELETED_POSTS_KEY, JSON.stringify(Array.from(ids)));
-    const custom = getCustomPosts().filter((p) => p.id !== id);
-    localStorage.setItem(CUSTOM_POSTS_KEY, JSON.stringify(custom));
+    localStorage.removeItem(DELETED_POSTS_KEY);
+    localStorage.removeItem(CUSTOM_POSTS_KEY);
   } catch {}
+}
+
+export function getDeletedPostIds(): Set<string> {
+  return new Set();
+}
+
+export function recordDeletedPost(_id: string) {
+  clearLocalPostCache();
 }
 
 export function getCustomPosts(): Post[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(CUSTOM_POSTS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+  return [];
 }
 
-export function saveCustomPost(post: Partial<Post> & { id: string; title: string; category: string; author: string }) {
-  if (typeof window === 'undefined') return;
-  try {
-    const deletedIds = getDeletedPostIds();
-    deletedIds.delete(post.id);
-    localStorage.setItem(DELETED_POSTS_KEY, JSON.stringify(Array.from(deletedIds)));
-
-    const normalizedPost: Post = {
-      ...post,
-      excerpt: post.excerpt || '',
-      time: post.time || 'Just now',
-      likes: Number(post.likes) || 0,
-      comments: Number(post.comments) || 0,
-      views: Number(post.views) || 0,
-      published: post.published !== false,
-      status: post.status || 'published',
-    };
-
-    const existing = getCustomPosts().filter((p) => p.id !== post.id);
-    localStorage.setItem(CUSTOM_POSTS_KEY, JSON.stringify([normalizedPost, ...existing]));
-  } catch {}
+export function saveCustomPost(_post: Partial<Post> & { id: string; title: string; category: string; author: string }) {
+  clearLocalPostCache();
 }
 
 export function mergeAndFilterPosts(apiPosts: any[]): Post[] {
-  const deletedIds = getDeletedPostIds();
-  const customPosts = getCustomPosts();
-
   const map = new Map<string, Post>();
-  for (const p of customPosts) {
-    if (p.id && !deletedIds.has(p.id)) {
-      map.set(p.id, {
-        ...p,
-        time: p.time || 'Just now',
-        likes: Number(p.likes) || 0,
-        comments: Number(p.comments) || 0,
-      });
-    }
-  }
-  for (const p of apiPosts) {
-    if (p.id && !deletedIds.has(p.id) && !map.has(p.id)) {
+  for (const p of apiPosts || []) {
+    if (p && p.id) {
       map.set(p.id, {
         ...p,
         time: p.time || 'Just now',
